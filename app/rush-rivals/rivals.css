@@ -330,3 +330,73 @@
   margin-top: .35rem;
   border-color: #8e79b5;
 }
+
+.rivals-review {
+  position: relative;
+  display: grid;
+  gap: .8rem;
+}
+
+.rivals-shell .rivals-review-close {
+  position: absolute;
+  inset: 0 0 auto auto;
+  min-width: 40px;
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+.rivals-review-item {
+  --review-accent: #176f68;
+  display: grid;
+  gap: .65rem;
+  overflow-wrap: anywhere;
+}
+
+.rivals-review-item[data-owner="opponent"] { --review-accent: #a93960; }
+
+.rivals-review-owner {
+  justify-self: start;
+  width: 2.5rem;
+  border: 2px solid var(--review-accent);
+  border-radius: .5rem;
+}
+
+.rivals-review-item[data-owner="opponent"] .rivals-review-owner {
+  justify-self: end;
+  margin-inline-end: 3rem;
+}
+
+.rivals-shell .rivals-review-item h2 {
+  margin: 0;
+  font-size: clamp(1.05rem, 4.2vw, 1.5rem);
+}
+
+.rivals-review-input {
+  justify-self: center;
+  min-width: 3rem;
+  max-width: 100%;
+  padding: .45rem .65rem;
+  border: 1px solid var(--review-accent);
+  border-radius: .55rem;
+  background: #fff;
+  color: var(--review-accent);
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.rivals-review-nav {
+  display: flex;
+  justify-content: space-between;
+}
+
+.rivals-shell .rivals-review-nav button {
+  min-width: 44px;
+  padding: 0;
+  font-size: 1.4rem;
+}
+
+.rivals-track[data-reviewing] .rivals-sprite {
+  outline: 2px solid var(--track-color);
+  outline-offset: 2px;
+  border-radius: .45rem;
+}

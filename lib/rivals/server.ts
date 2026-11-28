@@ -5,7 +5,7 @@ import { GameError, hash, one, rows, uuid, type Identity } from "../mentalist/db
 import { gradeQuestion, type Outcome } from "../mentalist/model";
 import { drawRush } from "../rush/bank";
 import { rushGrade, rushGrades, rushLength, type RushGrade } from "../rush/model";
-import { countdownMs, queueLeaseMs, raceDecision, type QueueCounts, type ResultReason, type RivalProgress, type RivalsAnswer, type RivalsState } from "./model";
+import { countdownMs, queueLeaseMs, raceDecision, type QueueCounts, type ResultReason, type RivalMistake, type RivalProgress, type RivalsAnswer, type RivalsState } from "./model";
 
 type Entry = { grade: RushGrade; ticket: string | null; match: string | null };
 type Match = {
@@ -89,7 +89,7 @@ async function touchRace(db: PoolClient, { match, you, opponent, now }: Race, dr
     [match.id, you.profile, new Date(now), you.draft]);
 }
 
-function raceView({ match, you, opponent, now }: Race): RivalsState {
+async function raceView(db: PoolClient, { match, you, opponent, now }: Race): Promise<RivalsState> {
   function progress({ username, sprite, missed, resolved, mistakes, finishedMs }: Player): RivalProgress {
     return { username, sprite, missed, resolved, mistakes, finishedMs };
   }
@@ -99,7 +99,11 @@ function raceView({ match, you, opponent, now }: Race): RivalsState {
   if (match.reason) {
     const outcome = match.reason === "abandoned" ? "no contest" :
       match.winner === null ? "draw" : match.winner === you.profile ? "win" : "loss";
-    return { ...game, phase: "result", result: { reason: match.reason, outcome } };
+    const mistakes = await rows<RivalMistake>(db, `select case when profile=$2 then 'you' else 'opponent' end as owner,
+      review_question as question, review_input as input from rivals_answers
+      where match=$1 and review_input is not null order by rivals_answers.question, (profile=$2) desc`,
+      [match.id, you.profile]);
+    return { ...game, phase: "result", result: { reason: match.reason, outcome, mistakes } };
   }
   if (now < startsAt) return { ...game, phase: "countdown" };
   if (you.finishedMs !== null) {
@@ -113,7 +117,7 @@ function raceView({ match, you, opponent, now }: Race): RivalsState {
 async function matchState(db: PoolClient, profile: string, id: string, draft?: Draft) {
   const race = await openRace(db, id, profile);
   await touchRace(db, race, draft);
-  return raceView(race);
+  return raceView(db, race);
 }
 
 async function state(db: PoolClient, profile: string, draft?: Draft): Promise<RivalsState> {
@@ -183,20 +187,24 @@ async function answer(db: PoolClient, race: Race, submission: Submission): Promi
     if (prior.question !== submission.question || prior.digest !== digest)
       throw new GameError("This submission identifier was already used.", 409);
     await touchRace(db, race);
-    return { outcome: prior.outcome, state: raceView(race) };
+    return { outcome: prior.outcome, state: await raceView(db, race) };
   }
 
   if (match.reason || now < match.startsAt.getTime() || you.resolved !== submission.question) {
     await touchRace(db, race);
-    return { state: raceView(race) };
+    return { state: await raceView(db, race) };
   }
   const question = match.questions?.[you.resolved];
   if (!question) throw new GameError("This question is unavailable.", 409);
   const outcome = submission.raw === null ? "incorrect" : gradeQuestion(question, question.answer, submission.raw)?.outcome;
   if (!outcome) throw new GameError("Complete your answer before submitting.");
 
-  await db.query("insert into rivals_answers(match,profile,id,question,payload_hash,outcome) values($1,$2,$3,$4,$5,$6)",
-    [match.id, you.profile, submission.id, submission.question, digest, outcome]);
+  const reviewInput = outcome === "incorrect" ? submission.raw : null;
+  const { prompt, control, visual } = question;
+  const reviewQuestion = reviewInput === null ? null : JSON.stringify({ prompt, control, visual });
+  await db.query(`insert into rivals_answers(match,profile,id,question,payload_hash,outcome,review_question,review_input)
+    values($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [match.id, you.profile, submission.id, submission.question, digest, outcome, reviewQuestion, reviewInput]);
   if (outcome !== "simplification") {
     if (outcome === "incorrect") {
       you.mistakes++;
@@ -215,7 +223,7 @@ async function answer(db: PoolClient, race: Race, submission: Submission): Promi
       [randomUUID(), you.profile, match.startsAt, match.grade, rushLength - you.mistakes, you.finishedMs]);
   }
   await settleRace(db, race);
-  return { outcome, state: raceView(race) };
+  return { outcome, state: await raceView(db, race) };
 }
 
 export async function rivals(db: PoolClient, who: Identity, action: Action, body: Record<string, unknown>) {
@@ -248,7 +256,7 @@ export async function rivals(db: PoolClient, who: Identity, action: Action, body
   const race = await openRace(db, id, profile);
   if (action === "rivalsForfeit") {
     if (!race.match.reason) await closeRace(db, race, "forfeit", race.opponent.profile);
-    return raceView(race);
+    return raceView(db, race);
   }
 
   const { question, raw } = body;

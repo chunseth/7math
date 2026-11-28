@@ -14,12 +14,13 @@ export type RivalProgress = {
   finishedMs: number | null;
 };
 export type ResultReason = "finished" | "forfeit" | "deadline" | "abandoned";
+export type RivalMistake = { owner: "you" | "opponent"; question: Question; input: string };
 export type RivalsState =
   | { phase: "idle" }
   | { phase: "waiting"; grade: RushGrade; ticket: string }
   | { phase: "countdown" | "racing" | "result"; grade: RushGrade; match: string;
       startsAt: number; serverNow: number; you: RivalProgress; opponent: RivalProgress;
-      question?: Question; spectating?: { question: Question; draft: string | null }; result?: { outcome: "win" | "loss" | "draw" | "no contest"; reason: ResultReason } };
+      question?: Question; spectating?: { question: Question; draft: string | null }; result?: { outcome: "win" | "loss" | "draw" | "no contest"; reason: ResultReason; mistakes: RivalMistake[] } };
 export type QueueCounts = Record<RushGrade, number>;
 export type RivalsAnswer = { state: RivalsState; outcome?: Outcome };
 

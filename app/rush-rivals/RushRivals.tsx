@@ -10,7 +10,8 @@ import AccountGate from "../rush/AccountGate";
 import { post, RequestError } from "../../lib/mentalist/client";
 import { studentPrompt } from "../../lib/mentalist/least-order";
 import { formatRunTime, type Question } from "../../lib/mentalist/model";
-import { effectiveMistakes, type QueueCounts, type RivalProgress, type RivalsAnswer, type RivalsState } from "../../lib/rivals/model";
+import { effectiveMistakes, type QueueCounts, type RivalMistake, type RivalProgress, type RivalsAnswer, type RivalsState } from "../../lib/rivals/model";
+import { reviewInput } from "../../lib/rivals/review";
 import { sprites } from "../../lib/mentalist/sprites";
 import { rushGrades, rushLength, type RushGrade } from "../../lib/rush/model";
 
@@ -201,18 +202,27 @@ function Race({ view, busy, onDraft, submit, forfeit, again, rivalsMenu }: {
   rivalsMenu: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [reviewIndex, setReviewIndex] = useState<number | null>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const { phase, grade, you, opponent, result } = view;
+  const mistakes = result?.mistakes ?? [];
+  const review = reviewIndex === null ? undefined : mistakes[reviewIndex];
   const timedOut = result?.reason === "deadline";
   const winner = result?.outcome === "win" ? you : result?.outcome === "loss" ? opponent : null;
   return <section className="rivals-race" aria-label={`${grade}math race`}>
-    <Track player={you} timedOut={timedOut} />
+    <Track player={you} timedOut={timedOut} reviewing={review?.owner === "you"} />
     <div className="rivals-center">
       <div className="rivals-race-meta">
         <span>{grade}math</span>
         {phase === "racing" && <RaceClock start={view.startsAt} serverNow={view.serverNow} finishedMs={you.finishedMs} />}
       </div>
       <div className="rivals-question">
-        {phase === "countdown" ? <div className="rivals-message">
+        {review ? <MistakeReview item={review} player={review.owner === "you" ? you : opponent} multiple={mistakes.length > 1}
+          move={direction => setReviewIndex(index => ((index ?? 0) + direction + mistakes.length) % mistakes.length)}
+          close={() => {
+            setReviewIndex(null);
+            requestAnimationFrame(() => reviewButton.current?.focus());
+          }} /> : phase === "countdown" ? <div className="rivals-message">
           <h2>Get ready</h2>
           <Countdown start={view.startsAt} serverNow={view.serverNow} />
         </div> : result ? <div className="rivals-message">
@@ -225,6 +235,8 @@ function Race({ view, busy, onDraft, submit, forfeit, again, rivalsMenu }: {
               winner={winner ? false : undefined} noContest={result.outcome === "no contest"} timedOut={timedOut} />
           </div>
           <div className="rivals-actions">
+            <button type="button" ref={reviewButton} disabled={busy || !mistakes.length}
+              onClick={() => setReviewIndex(0)}>Review mistakes</button>
             <button className="rivals-primary" type="button" disabled={busy} onClick={again}>Play again</button>
             <button type="button" disabled={busy} onClick={rivalsMenu}>Rivals Menu</button>
           </div>
@@ -252,7 +264,43 @@ function Race({ view, busy, onDraft, submit, forfeit, again, rivalsMenu }: {
         </> : <button type="button" disabled={busy} onClick={() => setConfirming(true)}>Forfeit</button>}
       </div>}
     </div>
-    <Track player={opponent} timedOut={timedOut} opponent />
+    <Track player={opponent} timedOut={timedOut} reviewing={review?.owner === "opponent"} opponent />
+  </section>;
+}
+
+function MistakeReview({ item, player, multiple, move, close }: {
+  item: RivalMistake;
+  player: RivalProgress;
+  multiple: boolean;
+  move: (direction: -1 | 1) => void;
+  close: () => void;
+}) {
+  const { question, owner, input } = item;
+  const { part, tosses, answer } = reviewInput(question, input);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.focus(); }, []);
+
+  return <section className="rivals-review" ref={panel} tabIndex={-1} aria-label="Review mistakes" onKeyDown={event => {
+    if (event.key === "Escape") close();
+    else if (multiple && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      move(event.key === "ArrowLeft" ? -1 : 1);
+    }
+  }}>
+    <button className="rivals-review-close" type="button" onClick={close} aria-label="Back to results">×</button>
+    <div className="rivals-review-item" data-owner={owner} aria-live="polite">
+      <div className="rivals-review-owner" role="img" aria-label={player.username}><PlayerSprite player={player} /></div>
+      <h2><QuestionPrompt part={part} text={studentPrompt(question)} /></h2>
+      {question.control.options && <div>{question.control.options.join(" · ")}</div>}
+      {tosses ? <div>{tosses}</div> : question.visual && <div inert key={question.prompt}>
+        <Visual data={question.visual} showLoan={false} />
+      </div>}
+      <div className="rivals-review-input">{answer}</div>
+    </div>
+    {multiple && <nav className="rivals-review-nav" aria-label="Review navigation">
+      <button type="button" onClick={() => move(-1)} aria-label="Previous mistake">‹</button>
+      <button type="button" onClick={() => move(1)} aria-label="Next mistake">›</button>
+    </nav>}
   </section>;
 }
 
@@ -280,12 +328,12 @@ function RaceClock({ start, serverNow, finishedMs }: { start: number; serverNow:
   )}</time>;
 }
 
-function Track({ player, timedOut, opponent }: {
-  player: RivalProgress; timedOut?: boolean; opponent?: boolean;
+function Track({ player, timedOut, opponent, reviewing }: {
+  player: RivalProgress; timedOut?: boolean; opponent?: boolean; reviewing?: boolean;
 }) {
   const mistakes = timedOut ? effectiveMistakes(player) : player.mistakes;
   const label = opponent ? player.username : "You";
-  return <div className={opponent ? "rivals-track rivals-track-opponent" : "rivals-track"}>
+  return <div className={opponent ? "rivals-track rivals-track-opponent" : "rivals-track"} data-reviewing={reviewing || undefined}>
     <PlayerSprite player={player} />
     <span className="rivals-track-name">{player.username}</span>
     <strong aria-label={`${label}, ${mistakes} ${mistakes === 1 ? "mistake" : "mistakes"}`}>{mistakes ? `−${mistakes}` : "0"}</strong>

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { reviewInput } from "../lib/rivals/review";
 import { raceDecision, raceLeaseMs } from "../lib/rivals/model";
 
 const start = 10_000;
@@ -37,4 +38,18 @@ test("Rivals ends as soon as a finisher cannot be beaten on mistakes", () => {
   assert.equal(raceDecision([finished(2, 80), active(5, 1)], start + 80), null);
   assert.deepEqual(raceDecision([active(6, 2), finished(2, 80)], start + 100),
     { reason: "finished", winner: 1 });
+});
+
+
+test("Rivals mistake review displays submitted values without encoded answer prefixes", () => {
+  const choice = { prompt: "Which is least:", control: { kind: "choice", options: ["-2", "4", "1"] } };
+  assert.equal(reviewInput(choice, "order:-2|4").answer, "-2, 4");
+  const coordinate = { prompt: "Plot the points.", control: { kind: "scatterplot", limit: 5 } };
+  assert.equal(reviewInput(coordinate, "1,-2;3,4").answer, "(1, -2), (3, 4)");
+  const trial = {
+    prompt: "Count the results.",
+    control: { kind: "simulation", fields: [{ label: "Heads", options: ["0", "1", "2", "3"] }] },
+    visual: { kind: "simulation", coinTrials: 3 },
+  };
+  assert.deepEqual(reviewInput(trial, "tosses:HTH:part:0:01"), { part: "Heads", tosses: "H · T · H", answer: "01" });
 });
