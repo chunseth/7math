@@ -45,7 +45,7 @@ export function Practice({ level, close }: { level: string; close: () => void })
       else {
         if (outcome === "incorrect") setMisses(new Set([...misses,position]));
         if (outcome === "simplification") setReduce(raw);
-        setFeedback(isFieldAttempt(raw) ? "" : outcome === "incorrect" ? "Try again." : "Equivalent fraction. Simplify your answer.");
+        setFeedback(outcome === "incorrect" && !isFieldAttempt(raw) ? "Try again." : "");
         if (!isFieldAttempt(raw)) setAttempt(a => a + 1);
       }
     } catch { setFeedback("Could not check this answer. Try again."); setAttempt(a => a + 1); }

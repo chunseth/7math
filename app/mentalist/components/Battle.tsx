@@ -137,7 +137,8 @@ export function Battle({
         if (!isFieldAttempt(raw)) setReset(n => n + 1);
       } else if (outcome === "simplification") {
         setReduce(raw);
-        setFeedback("Equivalent fraction. Simplify your answer.");
+        setReset(n => n + 1);
+        setFeedback("");
       } else { setFeedback(""); setReduce(""); setReset(0); }
       if (done) setEnding("finish");
       time.current.sum = 0;

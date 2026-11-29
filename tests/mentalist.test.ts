@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accessMap, cardTopic, currentLevel, complete, evaluate, grade, levels, mainPathLevels, lessonStops, mainPathProgress, skills, type Recorded } from "../lib/mentalist/model";
+import { accessMap, cardTopic, currentLevel, complete, evaluate, fractionAutoReady, fractionDigits, fractionNeedsReduction, grade, levels, mainPathLevels, lessonStops, mainPathProgress, skills, type Recorded } from "../lib/mentalist/model";
 import { previewGoal, sideGoals } from "../lib/mentalist/preview-goals";
-import { readCourseBank } from "../lib/mentalist/bank";
+import { publicQuestion, readCourseBank } from "../lib/mentalist/bank";
 import previews from "../content/mentalist/previews.json";
 import { existsSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -94,6 +94,22 @@ test("one sampled level per fact group, with zero dividends and shared topic car
   assert.equal(cardTopic("review.add"), "review");
   assert.equal(cardTopic("ratio.equivalent"), cardTopic("ratio.unit"));
 });
+test("fraction entry waits for both digit counts but accepts longer equivalent submissions", () => {
+  const { control } = publicQuestion({ prompt: "Find the fraction.", control: { kind: "fraction", signed: true }, answer: "-11/12" });
+  assert.deepEqual(control.fractionDigits, [2, 2]);
+  for (const partial of ["-1/12", "-11/1", "-1/1", "-11/00", "-110/120"]) {
+    assert.equal(fractionAutoReady(control, partial), false, partial);
+  }
+  assert.equal(fractionAutoReady(control, "-11/12"), true);
+  assert.equal(fractionAutoReady({ kind: "fraction" }, "1/2"), false);
+  assert.equal(complete(control, "-110/120"), true);
+  assert.equal(grade(control, "-11/12", "-110/120")?.outcome, "simplification");
+  assert.equal(grade(control, "-11/12", "-11/11")?.outcome, "incorrect");
+  assert.equal(fractionNeedsReduction("110/120"), true);
+  assert.equal(fractionNeedsReduction("11/12"), false);
+  assert.deepEqual(fractionDigits("24/12"), [1, 1]);
+});
+
 test("first-scored accuracy, revisions, simplifications and fluency thresholds are independent", () => {
   const integer = { kind: "whole", width: 2 },
     fraction = { kind: "fraction", signed: true };

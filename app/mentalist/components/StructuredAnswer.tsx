@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { checkField } from "../../../lib/mentalist/round";
-import { fieldAttempt, fieldFormat, fieldValue, responseFieldMode, type Question } from "../../../lib/mentalist/model";
+import { fieldAttempt, fieldFormat, fieldValue, fractionNeedsReduction, responseFieldMode, type Question } from "../../../lib/mentalist/model";
 import { calculatorSettings } from "../../../lib/mentalist/calculator";
 import { fieldUnit } from "../../../lib/mentalist/units";
 import NumericEntry from "./NumericEntry";
@@ -22,6 +22,7 @@ export default function StructuredAnswer({ question, disabled, onAnswer, onDraft
   const [part, setPart] = useState(0);
   const [values, setValues] = useState<string[]>([]);
   const [retry, setRetry] = useState(0);
+  const [reduce, setReduce] = useState("");
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
@@ -29,6 +30,8 @@ export default function StructuredAnswer({ question, disabled, onAnswer, onDraft
   const index = order[part];
   const field = fields[index];
   const unit = field && fieldUnit(question, index);
+  const mode = field && responseFieldMode(control.kind, field, index);
+  const format = field && (question.fieldFormats?.[index] ?? fieldFormat(control, index, field.options[0]));
   const calculator = calculatorSettings(prompt, control);
   const locked = disabled || busy;
 
@@ -49,6 +52,13 @@ export default function StructuredAnswer({ question, disabled, onAnswer, onDraft
         onAnswer(fieldAttempt(index, value));
         return;
       }
+      if (format?.kind === "fraction" && fractionNeedsReduction(value)) {
+        setReduce(value);
+        setRetry(n => n + 1);
+        onDraft?.("");
+        return;
+      }
+      setReduce("");
       const next = [...values];
       next[index] = value;
       setValues(next);
@@ -64,10 +74,8 @@ export default function StructuredAnswer({ question, disabled, onAnswer, onDraft
     }
   }
 
-  const mode = field && responseFieldMode(control.kind, field, index);
-  const format = field && (question.fieldFormats?.[index] ?? fieldFormat(control, index, field.options[0]));
   const label = field && (control.kind === "net" && index < 2 ? "Number of " + field.label.toLowerCase() : field.label);
-  const partTitle = field ? `Part ${part + 1} of ${order.length} · ${label}` : "";
+  const partTitle = reduce ? `Reduce ${reduce}.` : field ? `Part ${part + 1} of ${order.length} · ${label}` : "";
   useEffect(() => { onPart?.(partTitle); }, [onPart, partTitle]);
   const options = field ? control.kind === "net" && index < 2 ? [...field.options].sort((a, b) => Number(a) - Number(b))
     : control.kind === "ray" && index === 2 ? ["Left", "Right"] : field.options : [];
@@ -106,6 +114,7 @@ export default function StructuredAnswer({ question, disabled, onAnswer, onDraft
     </> : control.kind === "boxplot" && <div className="mt-grid-actions">
       <button type="button" disabled={locked} onClick={() => {
         setValues([]);
+        setReduce("");
         setPart(0);
         setRetry(0);
         setFeedback("");

@@ -12,6 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts/mentalist"))
 
+def fraction_digits(answer):
+    value = Fraction(answer.replace("−", "-"))
+    return [len(str(abs(value.numerator))), len(str(value.denominator))]
+
+
 def field_metadata(row):
     control = row["control"]
     kind, fields = control["kind"], control.get("fields")
@@ -34,7 +39,7 @@ def field_metadata(row):
         if is_number:
             signed = any(value.startswith(("-", "−")) for value in [*field["options"], answer])
             whole, _, decimal = answer.lstrip("−+-").partition(".")
-            fmt = (dict(kind="fraction", signed=signed) if "/" in answer else
+            fmt = (dict(kind="fraction", signed=signed, fractionDigits=fraction_digits(answer)) if "/" in answer else
                    dict(kind="decimal", signed=signed, width=len(whole), places=len(decimal)) if decimal else
                    dict(kind="whole", signed=signed, width=len(whole)))
             answer = str(Fraction(answer.replace("−", "-")))
@@ -171,8 +176,11 @@ def generate(grade, source, problem, expand=None):
             key = json.dumps(
                 [ident, i, answer], ensure_ascii=False, separators=(",", ":")
             ).encode()
+            surface = {k: v for k, v in row.items() if k != "answer"}
+            if row["control"]["kind"] == "fraction":
+                surface["control"] = row["control"] | {"fractionDigits": fraction_digits(row["answer"])}
             public.append(
-                {k: v for k, v in row.items() if k != "answer"}
+                surface
                 | {"check": hashlib.sha256(key).hexdigest()}
                 | field_metadata(row)
             )

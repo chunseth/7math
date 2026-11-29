@@ -10,6 +10,7 @@ export function useQuestionPart(question?: Question) {
 }
 
 export default function QuestionPrompt({ text, part }: { text: string; part?: string }) {
+  if (part?.startsWith("Reduce ")) return <span aria-live="polite">{format(part)}</span>;
   return <>
     {part && <span className="mt-prompt-part" aria-live="polite">{part}</span>}
     <span className={part ? "mt-prompt-context" : undefined}>{format(text)}</span>

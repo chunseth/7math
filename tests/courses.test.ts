@@ -7,7 +7,7 @@ import { accessMap, courses, evaluate, fieldAttempt, grade, gradeOf, gradeQuesti
 import { checkField, checkLocally, checkText, guestOrder, type LevelPack } from "../lib/mentalist/round";
 import { numberOrder, leastOrderAttempt, studentPrompt } from "../lib/mentalist/least-order";
 import { responseUnit } from "../lib/mentalist/units";
-import { readCourseBank } from "../lib/mentalist/bank";
+import { publicQuestion, readCourseBank } from "../lib/mentalist/bank";
 import { parseAnswer } from "../lib/curriculum/rational";
 
 type Bank = {
@@ -68,7 +68,7 @@ for (const number of [6, 8] as const) {
         const q = bank.questions[slot.q];
         const raw = q.answer;
         assert.equal(pack.questions[i].prompt, q.prompt);
-        assert.deepEqual(pack.questions[i].control, q.control);
+        assert.deepEqual(pack.questions[i].control, publicQuestion(q).control);
         assert.ok(!("answer" in pack.questions[i]));
         assert.equal(grade(q.control, q.answer, raw)?.outcome, "correct", slot.q);
         assert.equal(await checkLocally(pack, i, raw), "correct", slot.q);

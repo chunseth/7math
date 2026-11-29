@@ -4,7 +4,7 @@ import skillData from "../../content/mentalist/skills.json";
 import lessonPlan from "../../content/mentalist/lesson-plan.json";
 import trailData from "../../content/mentalist/trail.json";
 import { branchTitles } from "../curriculum/catalog";
-import { equal, formatRational, parseAnswer } from "../curriculum/rational";
+import { equal, formatRational, parseAnswer, type Rational } from "../curriculum/rational";
 import type { Equipment } from "./resources";
 import { responseForGrade } from "./least-order";
 
@@ -106,6 +106,7 @@ export type Control = {
   unit?: string;
   signed?: boolean;
   width?: number;
+  fractionDigits?: [number, number];
   places?: number;
   options?: string[];
   fields?: { label: string; options: string[]; entry?: "number" | "text" }[];
@@ -178,6 +179,23 @@ export function evaluate(positions: Recorded[][], targetMs: number, evidence: (s
     ...(missingEvidence.length ? { missingEvidence } : {}),
   };
 }
+export function fractionDigits(answer: string): Control["fractionDigits"] {
+  const value = parseAnswer(answer);
+  if (!value) return undefined;
+  return [String(value.numerator).replace("-", "").length, String(value.denominator).length];
+}
+
+export function fractionAutoReady(control: Control, raw: string) {
+  if (control.kind !== "fraction" || !control.fractionDigits || !complete(control, raw)) return false;
+  const [numerator, denominator] = raw.split("/").map(part => part.replace("-", ""));
+  return numerator.length === control.fractionDigits[0] && denominator.length === control.fractionDigits[1];
+}
+
+export function fractionNeedsReduction(raw: string, value: Rational | null = parseAnswer(raw)) {
+  const parts = /^(-?\d{1,12})\/(-?\d{1,12})$/.exec(raw);
+  return !!value && !!parts && (BigInt(parts[1]) !== value.numerator || BigInt(parts[2]) !== value.denominator);
+}
+
 export function complete(c: Control, raw: string) {
   if (!raw || raw.length > 256) return false;
   if (c.kind === "fraction")
@@ -252,10 +270,7 @@ export function grade(
   if (!value || !expected) return null;
   const normalized = formatRational(value);
   if (!equal(value, expected)) return { outcome: "incorrect", normalized };
-  if (c.kind === "fraction") {
-    const [n, d] = raw.split("/").map(BigInt);
-    if (n !== value.numerator || d !== value.denominator) return { outcome: "simplification", normalized };
-  }
+  if (c.kind === "fraction" && fractionNeedsReduction(raw, value)) return { outcome: "simplification", normalized };
   return { outcome: "correct", normalized };
 }
 
@@ -297,7 +312,7 @@ export function fieldFormat(control: Control, index: number, answer: string): Co
   const field = control.fields?.[index];
   if (!field || responseFieldMode(control.kind, field, index) !== "number") return null;
   const signed = field.options.some(value => /^[−-]/.test(value)) || /^[−-]/.test(answer);
-  if (answer.includes("/")) return { kind: "fraction", signed };
+  if (answer.includes("/")) return { kind: "fraction", signed, fractionDigits: fractionDigits(answer) };
   const [whole, decimal] = answer.replace(/^[−+-]/, "").split(".");
   return { kind: decimal ? "decimal" : "whole", signed, width: whole.length, ...(decimal ? { places: decimal.length } : {}) };
 }

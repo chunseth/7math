@@ -850,3 +850,7 @@
 .g8-connections { margin: 1rem 0; }
 .g8-connections button { margin: 0 .25rem .25rem 0; }
 .g8-practice { max-width: 42rem; height: var(--app-height); margin: auto; }
+
+.mt-shell .mt-check-fraction {
+  margin-top: .5rem;
+}

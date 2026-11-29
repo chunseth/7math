@@ -99,7 +99,7 @@ function CaseReview({ setId, item, position, total, onSaved }: {
       if (outcome === "correct") setRaw(value);
       else {
         if (outcome === "simplification") setReduce(value);
-        setMessage(isFieldAttempt(value) ? "" : outcome === "simplification" ? "Equivalent fraction. Simplify your answer." : "Try again.");
+        setMessage(outcome === "incorrect" && !isFieldAttempt(value) ? "Try again." : "");
         if (!isFieldAttempt(value)) setAttempt(value => value + 1);
       }
     } catch (error) {
